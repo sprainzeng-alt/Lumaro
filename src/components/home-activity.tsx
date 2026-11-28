@@ -21,7 +21,21 @@ export function HomeActivity({ local }: { local: boolean }) {
     let active = true;
     async function refresh() {
       if (!local) {
-        if (active) setStatus("进入错题与复习，查看当前账号的学习记录。");
+        try {
+          const [attemptResponse, planResponse, draftResponse] = await Promise.all([
+            fetch("/api/attempts"), fetch("/api/review-plan"), fetch("/api/question-draft"),
+          ]);
+          if (!attemptResponse.ok || !planResponse.ok || !draftResponse.ok) {
+            if ([attemptResponse.status, planResponse.status, draftResponse.status].includes(401)) throw new Error("登录后可查看账号学习动态。");
+            throw new Error("云端学习动态暂时无法读取，请稍后刷新。");
+          }
+          const [attempts, savedPlan, savedDraft] = await Promise.all([attemptResponse.json(), planResponse.json(), draftResponse.json()]);
+          if (!active) return;
+          setRows(attempts.filter((a: Attempt & {voided?: boolean}) => !a.voided));
+          setPlan(parseReviewPlan(savedPlan.plan));
+          setDraft(savedDraft?.question?.trim() || (savedDraft?.photos?.length ? "尚未完成的题图草稿" : ""));
+          setStatus("");
+        } catch (error) { if (active) setStatus(error instanceof Error ? error.message : "云端学习动态暂时无法读取。"); }
         return;
       }
       try {
@@ -66,7 +80,7 @@ export function HomeActivity({ local }: { local: boolean }) {
         <Link href="/analysis">{due.length ? "查看复习安排" : "查看错题与复习"} <ArrowRight size={16} /></Link>
       </article>
     </div>
-    {local && <div className="confirmed-plan"><div><h3>已确认的计划{plan?.scheduledFor ? ` · ${plan.scheduledFor}` : ""}</h3><p>{plan ? (unfinished.length ? "只列出你确认过、还未完成的任务。" : "本次计划已完成，之后可按需要调整。") : "还没有确认计划。到错题与复习中生成建议，选择后再开始。"}</p></div>
+    {<div className="confirmed-plan"><div><h3>已确认的计划{plan?.scheduledFor ? ` · ${plan.scheduledFor}` : ""}</h3><p>{plan ? (unfinished.length ? "只列出你确认过、还未完成的任务。" : "本次计划已完成，之后可按需要调整。") : "还没有确认计划。到错题与复习中生成建议，选择后再开始。"}</p></div>
       {unfinished.length > 0 ? <ul>{unfinished.map(t => <li key={t}><Link href={"/practice?topic=" + t}>{topics[t]} <ArrowRight size={15} /></Link></li>)}</ul> : <Link href="/analysis">查看计划 →</Link>}
     </div>}
   </section>;

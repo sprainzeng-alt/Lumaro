@@ -4,21 +4,23 @@ import { useState } from "react";
 import { exercise, independent, topics, type Attempt } from "@/lib/practice";
 import { type StoredAttempt } from "@/lib/attempt-storage";
 
-function Record({ row, editable, onSave }: { row: StoredAttempt; editable: boolean; onSave: (row: StoredAttempt) => void }) {
+function Record({ row, editable, onSave }: { row: StoredAttempt; editable: boolean; onSave: (row: StoredAttempt) => void | Promise<void> }) {
   const [cause, setCause] = useState(row.cause);
+  const [saving, setSaving] = useState(false);
+  async function save(next: StoredAttempt) { if (saving) return; setSaving(true); try { await onSave(next); } finally { setSaving(false); } }
   const q = exercise(row.topic, row.variant);
   return <details id={"record-" + row.id}>
     <summary>{topics[row.topic]} · {row.voided ? "已作废" : independent(row) ? "独立答对" : row.selected === q.correct ? "提示后答对" : "答错"} · {new Date(row.time).toLocaleDateString("zh-CN")}</summary>
     <p>{q.prompt}</p><p>我的答案：{q.choices[row.selected]}　参考答案：{q.choices[q.correct]}</p>
     <p>我的步骤：{row.note || "未填写"}</p><p>{q.solution}</p>
     {editable ? <><label>错因或收获<input maxLength={180} value={cause} onChange={e => setCause(e.target.value)} /></label>
-      <div className="button-row"><button className="button outline" onClick={() => onSave({ ...row, cause, correctedAt: Date.now() })}>保存归因修正</button>
-      <button className="button outline" onClick={() => onSave({ ...row, voided: !row.voided, correctedAt: Date.now() })}>{row.voided ? "恢复有效记录" : "作废此记录"}</button></div></> : <p>归因：{row.cause || "未标注"}（账号记录暂不支持在本页修改）</p>}
+      <div className="button-row"><button className="button outline" disabled={saving} onClick={() => save({ ...row, cause, correctedAt: Date.now() })}>保存归因修正</button>
+      <button className="button outline" disabled={saving} onClick={() => save({ ...row, voided: !row.voided, correctedAt: Date.now() })}>{row.voided ? "恢复有效记录" : "作废此记录"}</button></div></> : <p>归因：{row.cause || "未标注"}（账号记录暂不支持在本页修改）</p>}
     {row.voided && <p>已保留原始作答；此记录不计入统计和复习建议。</p>}
     <Link href={"/practice?topic=" + row.topic}>重练该知识点 →</Link>
   </details>;
 }
-export function AnalysisRecords({ rows, allRows, editable, onSave }: { rows: Attempt[]; allRows: StoredAttempt[]; editable: boolean; onSave: (row: StoredAttempt) => void }) {
+export function AnalysisRecords({ rows, allRows, editable, onSave }: { rows: Attempt[]; allRows: StoredAttempt[]; editable: boolean; onSave: (row: StoredAttempt) => void | Promise<void> }) {
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState("all");
   const [filter, setFilter] = useState("all");

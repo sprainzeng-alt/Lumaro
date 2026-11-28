@@ -3,10 +3,11 @@ import { localId } from "@/lib/local-id";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import type { QuestionDraft } from "@/lib/question-storage";
+import { saveCloudNote } from "@/lib/notebook-client";
 import { storeNote } from "@/lib/note-store";
 import { topics, type Topic } from "@/lib/practice";
 
-export function ArchiveQuestion({ draft }: { draft: QuestionDraft }) {
+export function ArchiveQuestion({ draft, localNotebook = true }: { draft: QuestionDraft; localNotebook?: boolean }) {
   const [topic, setTopic] = useState<Topic | "other">("other"),
     [cause, setCause] = useState(""),
     [status, setStatus] = useState(""),
@@ -23,7 +24,7 @@ export function ArchiveQuestion({ draft }: { draft: QuestionDraft }) {
     setSaving(true);
     try {
       id.current ||= localId();
-      await storeNote({
+      await (localNotebook ? storeNote : saveCloudNote)({
         ...draft,
         id: id.current,
         time: (createdAt.current ||= Date.now()),
@@ -31,9 +32,9 @@ export function ArchiveQuestion({ draft }: { draft: QuestionDraft }) {
         topic,
       });
       setSavedEntry({ draft, topic, cause });
-      setStatus("已归档到本机错题本。");
-    } catch {
-      setStatus("归档失败，题干仍在此页。");
+      setStatus(localNotebook ? "已归档到本机错题本。" : "已归档到账号错题本。");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "归档失败，题干仍在此页。");
     } finally {
       inFlight.current = false;
       setSaving(false);
@@ -75,7 +76,7 @@ export function ArchiveQuestion({ draft }: { draft: QuestionDraft }) {
         </button>
         <Link href="/analysis">打开错题本 →</Link>
       </div>
-      <p role="status">{savedEntry && !unchanged && status === "已归档到本机错题本。" ? "内容已修改，确认后可更新此题归档。录入另一道题请先清除草稿。" : status}</p>
+      <p role="status">{savedEntry && !unchanged && status.startsWith("已归档到") ? "内容已修改，确认后可更新此题归档。录入另一道题请先清除草稿。" : status}</p>
     </section>
   );
 }

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { readDraft, writeDraft, type QuestionDraft } from "@/lib/question-storage";
+import { cloudDraft, saveCloudDraft } from "@/lib/notebook-client";
 import { ArchiveQuestion } from "./archive-question";
 import { PhotoInput, type Photo } from "./photo-input";
 import { materials } from "@/lib/catalog";
@@ -18,6 +19,9 @@ export function Tutor({
   currentUnit: string;
 }) {
   const [loaded, setLoaded] = useState(false);
+  const [draftLoadingFailed, setDraftLoadingFailed] = useState(false);
+  const [loadVersion, setLoadVersion] = useState(0);
+  const [draftSaving, setDraftSaving] = useState(false);
   const [archiveVersion, setArchiveVersion] = useState(0);
   const [sourceReference, setSourceReference] = useState<QuestionDraft["sourceReference"]>();
   const request = useRef<AbortController | null>(null);
@@ -43,7 +47,8 @@ export function Tutor({
       if (c) setScope(c.title);
     } catch {}
     let active = true;
-    readDraft(draftKey)
+    setLoaded(false); setDraftLoadingFailed(false);
+    (localNotebook ? readDraft(draftKey) : cloudDraft())
       .then((d) => {
         if (!active || !d) return;
         setQuestion(d.question);
@@ -54,14 +59,14 @@ export function Tutor({
         setReply(d.reply);
         setSourceReference(d.sourceReference);
       })
-      .catch(() => setMessage("此浏览器未开放图片草稿存储。"))
+      .catch(() => { if(active) {setDraftLoadingFailed(!localNotebook);setMessage(localNotebook ? "此浏览器未开放图片草稿存储。" : "云端草稿读取失败，请重试后再编辑，避免覆盖已有内容。");} })
       .finally(() => {
         if (active) setLoaded(true);
       });
     return () => {
       active = false;
     };
-  }, [draftKey, localNotebook, currentUnit]);
+  }, [draftKey, localNotebook, currentUnit, loadVersion]);
   async function ask(recognize: boolean) {
     if (request.current || !enabled || !loaded || processingPhotos) return;
     if (recognize ? !photos.length : !question.trim()) return;
@@ -123,7 +128,7 @@ export function Tutor({
         </div>
       )}
       <section className="panel">
-        <fieldset disabled={busy || !loaded || processingPhotos}>
+        <fieldset disabled={busy || !loaded || processingPhotos || draftSaving || draftLoadingFailed}>
           <PhotoInput
             photos={photos}
             disabled={busy || !loaded}
@@ -196,8 +201,9 @@ export function Tutor({
             <button
               className="button outline"
               onClick={async () => {
+                setDraftSaving(true);
                 try {
-                  await writeDraft(
+                  await (localNotebook ? writeDraft : saveCloudDraft)(
                     {
                       question,
                       work,
@@ -209,19 +215,20 @@ export function Tutor({
                     },
                     draftKey,
                   );
-                  setMessage("题干、图片、步骤和本次讲解已保存到本浏览器。");
+                  setMessage(localNotebook ? "题干、图片、步骤和本次讲解已保存到本浏览器。" : "题干、图片、步骤和讲解已保存到账号。");
                 } catch {
-                  setMessage("草稿保存失败，请检查浏览器空间。");
-                }
+                  setMessage(localNotebook ? "草稿保存失败，请检查浏览器空间。" : "云端草稿保存失败，请检查登录、网络或减少题图（总大小不超过 4 MiB）。");
+                } finally { setDraftSaving(false); }
               }}
             >
-              保存本机草稿
+              {localNotebook ? "保存本机草稿" : "保存账号草稿"}
             </button>
             <button
               className="button outline"
               onClick={async () => {
+                setDraftSaving(true);
                 try {
-                  await writeDraft(null, draftKey);
+                  await (localNotebook ? writeDraft(null, draftKey) : saveCloudDraft(null));
                   if (localNotebook)
                     localStorage.removeItem("question-draft-v1");
                   setPhotos([]);
@@ -230,17 +237,18 @@ export function Tutor({
                   setReply("");
                   setSourceReference(undefined);
                   setArchiveVersion(v => v + 1);
-                  setMessage("本机问题草稿已清除。");
+                  setMessage(localNotebook ? "本机问题草稿已清除。" : "账号问题草稿已清除。");
                 } catch {
                   setMessage("草稿清除失败，请重试。");
-                }
+                } finally { setDraftSaving(false); }
               }}
             >
               清除草稿
             </button>
           </div>
         </fieldset>
-        <p role="status" aria-live="polite" aria-atomic="true">{!loaded ? "正在恢复本机草稿…" : busy ? recognizing ? "正在识别题图，请稍候…" : "正在生成讲解，请稍候…" : message}</p>
+        <p role="status" aria-live="polite" aria-atomic="true">{!loaded ? "正在恢复草稿…" : busy ? recognizing ? "正在识别题图，请稍候…" : "正在生成讲解，请稍候…" : message}</p>
+        {draftLoadingFailed && <button type="button" className="button outline" onClick={() => setLoadVersion(v => v + 1)}>重新读取账号草稿</button>}
         {busy && <button type="button" className="button outline" onClick={() => request.current?.abort()}>取消等待</button>}
         {reply && (
           <article>
@@ -249,9 +257,10 @@ export function Tutor({
           </article>
         )}
       </section>
-      {localNotebook && (
+      {loaded && !draftLoadingFailed && (
         <ArchiveQuestion
           key={draftKey + ":" + archiveVersion}
+          localNotebook={localNotebook}
           draft={{ question, work, photos, scope, mode, reply, sourceReference }}
         />
       )}

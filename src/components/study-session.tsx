@@ -12,7 +12,7 @@ import {
   type Attempt,
   type Topic,
 } from "@/lib/practice";
-import { readDeviceAttempts as history, readAllDeviceAttempts, writeDeviceAttempt, type StoredAttempt } from "@/lib/attempt-storage";
+import { readDeviceAttempts as history, readAllDeviceAttempts, writeDeviceAttempt, isAttempt, type StoredAttempt } from "@/lib/attempt-storage";
 import { AnalysisRecords } from "./analysis-records";
 import { practiceDraftPrefix, readPracticeDraft } from "@/lib/practice-draft";
 function Review({ rows }: { rows: Attempt[] }) {
@@ -77,11 +77,12 @@ export function StudySession({
       fetch("/api/attempts")
         .then(async (r) => {
           if (!r.ok) throw Error();
-          const attempts: Attempt[] = await r.json();
+          const attempts: StoredAttempt[] = await r.json();
           if (active) {
-            setRows(attempts);
+            setAllRows(attempts);
+            setRows(attempts.filter(a => !a.voided));
             setVariant(
-              attempts.filter((a) => a.topic === initialTopic).length % 1000,
+              attempts.filter((a) => !a.voided && a.topic === initialTopic).length % 1000,
             );
             setReady(true);
           }
@@ -175,7 +176,11 @@ export function StudySession({
           body: JSON.stringify(row),
         });
         if (!res.ok) throw Error();
-        setRows((prev) => [row, ...prev.filter((a) => a.id !== row.id)]);
+        const data = await res.json();
+        if (!isAttempt(data.attempt)) throw new Error("无法确认保存结果。");
+        const confirmed: StoredAttempt = data.attempt;
+        setAllRows(prev => [confirmed, ...prev.filter(a => a.id !== confirmed.id)]);
+        setRows(prev => [confirmed, ...prev.filter(a => a.id !== confirmed.id)].filter(a => !("voided" in a && a.voided)));
       } else {
         writeDeviceAttempt(row);
         // Saving succeeded even if draft cleanup fails; readPracticeDraft checks the attempt ID.
@@ -266,14 +271,26 @@ export function StudySession({
             <h2>复习安排</h2>
             <Review rows={rows} />
           </section>
-          {storage === "device" && <ReviewPlan rows={rows} />}
+          <ReviewPlan rows={rows} storage={storage} />
           {notice && <p role="status">{notice}</p>}
           {rows.length > 0 && <div className="button-row study-gap"><button className="button outline" onClick={() => exportData("md")}>导出 Markdown</button><button className="button outline" onClick={() => exportData("json")}>导出 JSON</button></div>}
-          <AnalysisRecords rows={rows} allRows={storage === "device" ? allRows : rows} editable={storage === "device"} onSave={(row) => {
-            try { writeDeviceAttempt(row); setRows(history()); setAllRows(readAllDeviceAttempts()); setNotice("记录已更新，统计与复习建议已同步。"); }
-            catch { setNotice("保存失败，请检查浏览器存储后重试。"); }
+          <AnalysisRecords rows={rows} allRows={allRows} editable onSave={async (row) => {
+            try {
+              if (storage === "account") {
+                const response = await fetch("/api/attempts", { method: "PATCH", headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ id: row.id, cause: row.cause, voided: !!row.voided }) });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "保存失败，请重试。");
+                const next: StoredAttempt = result.attempt;
+                setAllRows(previous => previous.map(a => a.id === next.id ? next : a));
+                setRows(previous => [...previous.filter(a => a.id !== next.id), ...(!next.voided ? [next] : [])].sort((a,b) => b.time-a.time));
+              } else {
+                writeDeviceAttempt(row); setRows(history()); setAllRows(readAllDeviceAttempts());
+              }
+              setNotice("记录已更新，统计与复习建议已同步。");
+            } catch (error) { setNotice(error instanceof Error ? error.message : "保存失败，请重试。"); }
           }} />
-          {storage === "device" && <Notebook />}
+          <Notebook storage={storage === "account" ? "account" : "local"} />
         </>
       ) : (
         <>

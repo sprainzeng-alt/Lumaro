@@ -30,7 +30,7 @@ export default async function Learn() {
     currentUnit = data?.current_unit ?? "";
   }
   const enabled =
-    process.env.NODE_ENV === "development" &&
+    (process.env.NODE_ENV === "development" || Boolean(db)) &&
     Boolean(
       process.env.TUTOR_MODEL &&
       process.env.TUTOR_ENDPOINT &&

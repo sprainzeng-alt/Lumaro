@@ -13,7 +13,8 @@
     "build:offline": "node scripts/build-offline.mjs",
     "build:frontend": "node scripts/build-frontend.mjs",
     "preview:frontend": "node scripts/preview-frontend.mjs",
-    "test:frontend": "node scripts/frontend-smoke.mjs --offline && node tests/practice-continuity-browser.mjs && node tests/practice-save-browser.mjs"
+    "test:frontend": "node scripts/frontend-smoke.mjs --offline && node tests/practice-continuity-browser.mjs && node tests/practice-save-browser.mjs",
+    "test:backend": "node scripts/test-database.mjs && node tests/backend-api.mjs && node tests/cloud-browser.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",

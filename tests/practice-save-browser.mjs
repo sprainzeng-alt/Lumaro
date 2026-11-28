@@ -27,7 +27,7 @@ try {
     if (route.request().method() === "GET") return route.fulfill({ json: [] });
     posted = route.request().postDataJSON();
     await pending;
-    await route.fulfill({ json: { ok: true } });
+    await route.fulfill({ json: { saved: true, attempt: posted } });
   });
   await page.goto("http://127.0.0.1:" + server.address().port);
   await page.getByRole("radio").first().check();
