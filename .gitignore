@@ -1,0 +1,11 @@
+node_modules/
+.next/
+.npm-cache/
+.env*
+!.env.example
+private-data/
+transfer-tmp/
+artifacts/
+*.tsbuildinfo
+test-results/
+playwright-report/

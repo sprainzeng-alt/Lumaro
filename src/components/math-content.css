@@ -1,0 +1,3 @@
+.math-content { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.85; }
+.math-content .katex-display { overflow-x: auto; overflow-y: hidden; padding: .35rem 0; max-width: 100%; }
+.math-content .katex { white-space: normal; font-size: 1.1em; }
