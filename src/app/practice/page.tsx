@@ -10,6 +10,7 @@ export default async function Practice({
   const { topic } = await searchParams;
   return (
     <StudySession
+      key={topic || "model"}
       storage={await studyAccount()}
       initialTopic={
         topic && Object.hasOwn(topics, topic) ? (topic as Topic) : "model"

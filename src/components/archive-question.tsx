@@ -1,4 +1,5 @@
 "use client";
+import { localId } from "@/lib/local-id";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import type { QuestionDraft } from "@/lib/question-storage";
@@ -11,21 +12,30 @@ export function ArchiveQuestion({ draft }: { draft: QuestionDraft }) {
     [status, setStatus] = useState(""),
     [saving, setSaving] = useState(false);
   const id = useRef("");
+  const createdAt = useRef(0);
+  const inFlight = useRef(false);
+  const [savedEntry, setSavedEntry] = useState<{ draft: QuestionDraft; topic: Topic | "other"; cause: string } | null>(null);
+  const unchanged = savedEntry && savedEntry.topic === topic && savedEntry.cause === cause &&
+    (Object.keys(draft) as (keyof QuestionDraft)[]).every(key => draft[key] === savedEntry.draft[key]);
   async function archive() {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setSaving(true);
     try {
-      id.current ||= crypto.randomUUID();
+      id.current ||= localId();
       await storeNote({
         ...draft,
         id: id.current,
-        time: Date.now(),
+        time: (createdAt.current ||= Date.now()),
         cause,
         topic,
       });
+      setSavedEntry({ draft, topic, cause });
       setStatus("已归档到本机错题本。");
     } catch {
       setStatus("归档失败，题干仍在此页。");
     } finally {
+      inFlight.current = false;
       setSaving(false);
     }
   }
@@ -58,14 +68,14 @@ export function ArchiveQuestion({ draft }: { draft: QuestionDraft }) {
       <div className="button-row">
         <button
           className="button"
-          disabled={!draft.question.trim() || saving}
+          disabled={!draft.question.trim() || saving || !!unchanged}
           onClick={archive}
         >
-          确认归档此题
+          {saving ? "正在保存…" : savedEntry ? "更新此题归档" : "确认归档此题"}
         </button>
         <Link href="/analysis">打开错题本 →</Link>
       </div>
-      <p role="status">{status}</p>
+      <p role="status">{savedEntry && !unchanged && status === "已归档到本机错题本。" ? "内容已修改，确认后可更新此题归档。录入另一道题请先清除草稿。" : status}</p>
     </section>
   );
 }

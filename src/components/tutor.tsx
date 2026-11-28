@@ -18,6 +18,7 @@ export function Tutor({
   currentUnit: string;
 }) {
   const [loaded, setLoaded] = useState(false);
+  const [archiveVersion, setArchiveVersion] = useState(0);
   const [sourceReference, setSourceReference] = useState<QuestionDraft["sourceReference"]>();
   const request = useRef<AbortController | null>(null);
   const [processingPhotos, setProcessingPhotos] = useState(false);
@@ -228,6 +229,7 @@ export function Tutor({
                   setWork("");
                   setReply("");
                   setSourceReference(undefined);
+                  setArchiveVersion(v => v + 1);
                   setMessage("本机问题草稿已清除。");
                 } catch {
                   setMessage("草稿清除失败，请重试。");
@@ -249,7 +251,7 @@ export function Tutor({
       </section>
       {localNotebook && (
         <ArchiveQuestion
-          key={question}
+          key={draftKey + ":" + archiveVersion}
           draft={{ question, work, photos, scope, mode, reply, sourceReference }}
         />
       )}

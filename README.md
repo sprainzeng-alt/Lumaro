@@ -53,3 +53,9 @@ docs/implementation-plan.md 包含完整设计与阶段计划，docs/progress.md
 已加入手机底部导航、真实学习动态、错题筛选和修正、可确认复习计划、本机资料库及引用、公式渲染。PDF 当前只保存原件，不执行自动识别。
 
 纯前端构建：`npm run build:frontend`。手机同 Wi-Fi 预览：`npm run preview:frontend`。只发布 `artifacts/frontend`，详细步骤见 `docs/frontend-deployment.md`。
+
+## 练习中断后继续
+
+本机专项练习会按专题自动保存当前答案、步骤和提示状态。刷新页面或切换专项后会恢复；工作台的“继续上次练习”可回到最近未完成的题目。核对后仍需点击“确认并保存记录”，才会计入学习分析和复习计划。
+
+前端回归检查：`npm run test:frontend`。

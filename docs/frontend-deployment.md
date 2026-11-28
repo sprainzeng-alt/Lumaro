@@ -13,7 +13,7 @@
 
 ## GitHub Pages 准备
 
-需要项目所有者提供可写入的目标仓库，并在仓库中配置 Pages 发布。此版本尚未推送到任何仓库，也未创建公开链接。
+源码仓库：https://github.com/sprainzeng-alt/Lumaro 。源码已推送；尚未配置 Pages 发布或验证公开应用地址。
 
 静态发布只应包含 `artifacts/frontend/index.html` 和 `.nojekyll`。不要上传 `.env.local`、`private-data`、项目根目录、依赖缓存或浏览器测试数据。
 
@@ -23,7 +23,7 @@
 - `npm test`
 - `npm run build`
 - `npm run build:frontend`
-- `node scripts/frontend-smoke.mjs --offline`
+- `npm run test:frontend`（离线完整流程、练习恢复及模拟延迟账号保存）
 - `node scripts/frontend-smoke.mjs`（默认服务地址为 `http://127.0.0.1:3100`；可设置 `LUMORA_TEST_URL`）
 - `node tests/tutor-browser.mjs`（使用显式测试响应，不是真实模型评测）
 
@@ -34,5 +34,5 @@
 - 多轮讲题会话、更多教材和各学科进度、完整 Markdown 与数学排版联动。
 - 资料的 PDF 页数解析、页数限制、正文检索及可追溯片段索引。
 - 浏览器数据的完整备份恢复及永久清理闭环，目前作答/资料采用可恢复作废或归档。
-- 选定目标仓库和托管服务后的真实公开地址验证。
+- 配置静态托管并验证真实公开访问地址。
 - 后端与真实模型、云账号隔离和跨设备同步按本轮用户要求暂不实施。

@@ -1,4 +1,5 @@
 "use client";
+import { localId } from "@/lib/local-id";
 import { useRef, useState } from "react";
 export type Photo = { id: string; original: string; view: string };
 async function loadImage(url: string) {
@@ -74,7 +75,7 @@ export function PhotoInput({
         const url = URL.createObjectURL(file);
         try {
           const image = sample(await loadImage(url));
-          next.push({ id: crypto.randomUUID(), original: image, view: image });
+          next.push({ id: localId(), original: image, view: image });
         } finally {
           URL.revokeObjectURL(url);
         }

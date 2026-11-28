@@ -1,0 +1,71 @@
+import { chromium, expect } from "@playwright/test";
+import { pathToFileURL } from "node:url";
+import path from "node:path";
+import assert from "node:assert/strict";
+
+const browser = await chromium.launch({ channel: "msedge", headless: true });
+const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+await context.setOffline(true);
+// Plain HTTP phone previews do not expose randomUUID. Keep that condition in this regression test.
+await context.addInitScript(() => Object.defineProperty(crypto, "randomUUID", { value: undefined }));
+const page = await context.newPage();
+const errors = [];
+page.on("pageerror", e => errors.push(e.message));
+const base = pathToFileURL(path.resolve("打开学习系统.html")).href + "#";
+const go = route => page.goto(base + route);
+try {
+  await go("/practice?topic=sets");
+  const prompt = await page.locator("main section h2").first().textContent();
+  await page.getByRole("radio").nth(1).check();
+  await page.getByLabel("解题步骤（选填）").fill("先把分母为零的点排除");
+  await page.getByRole("button", { name: "给我一点提示" }).click();
+  await page.reload();
+  await expect(page.getByRole("radio").nth(1)).toBeChecked();
+  await expect(page.getByLabel("解题步骤（选填）")).toHaveValue("先把分母为零的点排除");
+  await expect(page.getByRole("button", { name: "已使用提示" })).toBeDisabled();
+  await page.getByLabel("选择专项").selectOption("cases");
+  await page.getByLabel("解题步骤（选填）").fill("二次项系数也可能为零");
+  await page.getByLabel("选择专项").selectOption("sets");
+  await expect(page.getByLabel("解题步骤（选填）")).toHaveValue("先把分母为零的点排除");
+  await expect(page.locator("main section h2").first()).toHaveText(prompt);
+  await page.getByRole("button", { name: "核对答案", exact: true }).click();
+  await page.getByLabel("记录本次情况").selectOption("遗漏分类");
+  await go("/");
+  await page.getByRole("link", { name: "继续上次练习" }).click();
+  await expect(page.getByLabel("选择专项")).toHaveValue("sets");
+  await expect(page.getByLabel("记录本次情况")).toHaveValue("遗漏分类");
+  await expect(page.getByRole("radio").nth(1)).toBeDisabled();
+  await page.getByRole("button", { name: "确认并保存记录" }).click();
+  await expect(page.getByText("已保存，复习已安排。")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("解题步骤（选填）")).toHaveValue("");
+  assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("zhizao-attempt-v2:")).length), 1);
+  await go("/practice?topic=cases");
+  await expect(page.getByLabel("解题步骤（选填）")).toHaveValue("二次项系数也可能为零");
+
+  await go("/learn");
+  await page.getByLabel("题干", { exact: true }).fill("求函数的定义域");
+  await page.getByLabel("关联专项").selectOption("sets");
+  await page.getByLabel("错因或收获（选填）").fill("忽略分母限制");
+  await page.getByLabel("题干", { exact: true }).fill("求函数 f(x)=1/x 的定义域");
+  await expect(page.getByLabel("关联专项")).toHaveValue("sets");
+  await expect(page.getByLabel("错因或收获（选填）")).toHaveValue("忽略分母限制");
+  await page.getByRole("button", { name: "确认归档此题" }).click();
+  await expect(page.getByText("已归档到本机错题本。")).toBeVisible();
+  await page.getByLabel("我的步骤或疑问").fill("x 不等于零");
+  await page.getByRole("button", { name: "更新此题归档" }).click();
+  await expect(page.getByRole("button", { name: "更新此题归档" })).toBeDisabled();
+  const notes = await page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => { const r = indexedDB.open("zhizao-local-learning", 2); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+    const rows = await new Promise((resolve, reject) => { const r = db.transaction("notes").objectStore("notes").getAll(); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+    db.close(); return rows;
+  });
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].work, "x 不等于零");
+  assert.equal(notes[0].cause, "忽略分母限制");
+  await page.getByRole("button", { name: "清除草稿", exact: true }).click();
+  await expect(page.getByLabel("关联专项")).toHaveValue("other");
+  await expect(page.getByLabel("错因或收获（选填）")).toHaveValue("");
+  assert.deepEqual(errors, []);
+  console.log("PASS: offline practice reload, per-topic drafts, home continuation, checked-state recovery, exactly-once save, archive edits and new-question reset, phone UUID fallback.");
+} finally { await browser.close(); }

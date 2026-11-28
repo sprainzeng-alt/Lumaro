@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, Clock3, BookOpenCheck } from "lucide-react";
 import { topics, type Attempt, type Topic } from "@/lib/practice";
 import { readDeviceAttempts } from "@/lib/attempt-storage";
+import { readPracticeDraft, type PracticeDraft } from "@/lib/practice-draft";
 import { readDraft } from "@/lib/question-storage";
 import { parseReviewPlan, isPlanTaskComplete, type ReviewPlanData } from "@/lib/review-plan";
 
@@ -14,6 +15,7 @@ export function HomeActivity({ local }: { local: boolean }) {
   const [rows, setRows] = useState<Attempt[]>([]);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [draft, setDraft] = useState("");
+  const [practiceDraft, setPracticeDraft] = useState<PracticeDraft | null>(null);
   const [status, setStatus] = useState("正在读取学习记录…");
   useEffect(() => {
     let active = true;
@@ -26,6 +28,8 @@ export function HomeActivity({ local }: { local: boolean }) {
         const attempts = readDeviceAttempts();
         if (!active) return;
         setRows(attempts);
+        setPracticeDraft((Object.keys(topics) as Topic[]).map(t => readPracticeDraft(t))
+          .filter((d): d is PracticeDraft => !!d).sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null);
         const raw = localStorage.getItem("zhizao-confirmed-plan-v1");
         const value = raw ? JSON.parse(raw) : null;
         setPlan(parseReviewPlan(value));
@@ -54,7 +58,7 @@ export function HomeActivity({ local }: { local: boolean }) {
     <div className="activity-grid">
       <article className="activity-card">
         <Clock3 size={21} aria-hidden="true" /><h3>继续学习</h3>
-        {draft ? <><p className="activity-preview">{draft}</p><Link href="/learn">继续整理题目 <ArrowRight size={16} /></Link></> : rows[0] ? <><p>上次练习：{topics[rows[0].topic]}</p><Link href={"/practice?topic=" + rows[0].topic}>继续这个专项 <ArrowRight size={16} /></Link></> : <><p>{local ? "还没有学习记录，从一道题开始。" : "你的学习记录可在账号学习空间查看。"}</p><Link href={local ? "/learn" : "/analysis"}>{local ? "录入第一道题" : "查看学习记录"} <ArrowRight size={16} /></Link></>}
+        {practiceDraft ? <><p>未完成：{topics[practiceDraft.topic]}</p><Link href={"/practice?topic=" + practiceDraft.topic}>继续上次练习 <ArrowRight size={16} /></Link></> : draft ? <><p className="activity-preview">{draft}</p><Link href="/learn">继续整理题目 <ArrowRight size={16} /></Link></> : rows[0] ? <><p>上次练习：{topics[rows[0].topic]}</p><Link href={"/practice?topic=" + rows[0].topic}>继续这个专项 <ArrowRight size={16} /></Link></> : <><p>{local ? "还没有学习记录，从一道题开始。" : "你的学习记录可在账号学习空间查看。"}</p><Link href={local ? "/learn" : "/analysis"}>{local ? "录入第一道题" : "查看学习记录"} <ArrowRight size={16} /></Link></>}
       </article>
       <article className="activity-card">
         <BookOpenCheck size={21} aria-hidden="true" /><h3>待复习</h3>

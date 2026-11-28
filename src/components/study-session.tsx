@@ -1,4 +1,5 @@
 "use client";
+import { localId } from "@/lib/local-id";
 import { ReviewPlan } from "./review-plan";
 import { Notebook } from "./notebook";
 import Link from "next/link";
@@ -13,6 +14,7 @@ import {
 } from "@/lib/practice";
 import { readDeviceAttempts as history, readAllDeviceAttempts, writeDeviceAttempt, type StoredAttempt } from "@/lib/attempt-storage";
 import { AnalysisRecords } from "./analysis-records";
+import { practiceDraftPrefix, readPracticeDraft } from "@/lib/practice-draft";
 function Review({ rows }: { rows: Attempt[] }) {
   const latest = Object.keys(topics)
     .map((t) => rows.find((a) => a.topic === t))
@@ -56,6 +58,8 @@ export function StudySession({
     [cause, setCause] = useState(""),
     [saved, setSaved] = useState(false);
   const commitId = useRef("");
+  const [draftReady, setDraftReady] = useState(false);
+  const [draftMessage, setDraftMessage] = useState("");
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     function refresh() {
@@ -90,15 +94,46 @@ export function StudySession({
       };
     }
     refresh();
-    try {
-      setVariant(
-        history().filter((a) => a.topic === initialTopic).length % 1000,
-      );
-    } catch {}
+    if (view === "practice") {
+      try { restoreTopic(initialTopic, history().filter((a) => a.topic === initialTopic).length); }
+      catch { setDraftMessage("无法读取上次练习进度，请检查浏览器存储。"); }
+      setDraftReady(true);
+    }
     window.addEventListener("storage", refresh);
     window.addEventListener("lumora:study-updated", refresh);
     return () => { window.removeEventListener("storage", refresh); window.removeEventListener("lumora:study-updated", refresh); };
-  }, [initialTopic, storage]);
+  }, [initialTopic, storage, view]);
+  useEffect(() => {
+    if (storage !== "device" || view !== "practice" || !draftReady || saved) return;
+    if (selected === null && !note && !hint && !checked && !cause) return;
+    try {
+      commitId.current ||= localId();
+      localStorage.setItem(practiceDraftPrefix + topic, JSON.stringify({
+        id: commitId.current, topic, variant, selected, note, hint, checked, cause, updatedAt: Date.now(),
+      }));
+      setDraftMessage("当前练习进度已自动保存。");
+    } catch {
+      setDraftMessage("练习进度暂时无法保存，请保留此页并检查浏览器存储。");
+    }
+  }, [topic, variant, selected, note, hint, checked, cause, saved, draftReady, storage, view]);
+  function restoreTopic(t: Topic, n: number) {
+    reset(t, n);
+    if (storage !== "device") return;
+    try {
+      const draft = readPracticeDraft(t);
+      if (!draft) return;
+      commitId.current = draft.id;
+      setVariant(draft.variant);
+      select(draft.selected);
+      setNote(draft.note);
+      setHint(draft.hint);
+      check(draft.checked);
+      setCause(draft.cause);
+      setDraftMessage("已恢复上次未完成的练习。");
+    } catch {
+      setDraftMessage("无法读取上次练习进度，请检查浏览器存储。");
+    }
+  }
   function reset(t: Topic, n: number) {
     commitId.current = "";
     setTopic(t);
@@ -109,6 +144,7 @@ export function StudySession({
     check(false);
     setCause("");
     setSaved(false);
+    setDraftMessage("");
   }
   const q = exercise(topic, variant);
   async function save() {
@@ -122,7 +158,7 @@ export function StudySession({
       const ok = selected === q.correct && !hint;
       const streak = past.findIndex((a) => !independent(a));
       const row: Attempt = {
-        id: (commitId.current ||= crypto.randomUUID()),
+        id: (commitId.current ||= localId()),
         topic,
         variant,
         selected,
@@ -142,6 +178,8 @@ export function StudySession({
         setRows((prev) => [row, ...prev.filter((a) => a.id !== row.id)]);
       } else {
         writeDeviceAttempt(row);
+        // Saving succeeded even if draft cleanup fails; readPracticeDraft checks the attempt ID.
+        try { localStorage.removeItem(practiceDraftPrefix + topic); } catch {}
         setRows(history());
         setAllRows(readAllDeviceAttempts());
       }
@@ -244,9 +282,10 @@ export function StudySession({
               选择专项
               <select
                 value={topic}
+                disabled={!ready || saving}
                 onChange={(e) => {
                   const t = e.target.value as Topic;
-                  reset(t, rows.filter((a) => a.topic === t).length);
+                  restoreTopic(t, rows.filter((a) => a.topic === t).length);
                 }}
               >
                 {Object.entries(topics).map(([k, v]) => (
@@ -256,6 +295,7 @@ export function StudySession({
                 ))}
               </select>
             </label>
+            {draftMessage && !saved && <p className="muted" role="status">{draftMessage}</p>}
             <h2>{q.prompt}</h2>
             <fieldset disabled={checked}>
               <legend>你的答案</legend>
@@ -305,7 +345,7 @@ export function StudySession({
                   记录本次情况
                   <select
                     value={cause}
-                    disabled={saved}
+                    disabled={saved || saving}
                     onChange={(e) => setCause(e.target.value)}
                   >
                     <option value="">暂不标注</option>
